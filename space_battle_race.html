@@ -1,0 +1,799 @@
+<!--
+=============================================================
+  SPACE BATTLE RACE — навигатор по файлу
+=============================================================
+  [HTML]   строка   18  —  структура страницы
+  [CSS]    строка   68  —  стили
+  [JS]     строка  290  —  логика игры
+  P.S - человечьий коментарий: Структура файла сделана так чтоб игру можно было бы разбить на три файла и подключить в html
+  файл js и css . Чтоб не было спагети кода в одном файле
+=============================================================
+-->
+
+<!-- ============================================================
+     HTML — структура страницы
+     ============================================================ -->
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SPACE BATTLE RACE</title>
+</head>
+<body>
+
+  <!-- HUD: всегда поверх канваса -->
+  <div id="ui">
+    <span>СЧЁТ: <span id="score">0</span></span>
+    <span>ЛВЛ: <span id="level-hud">1</span> / 10</span>
+    <span><span id="dist">0</span>м / 1000м</span>
+    <span>ЖИЗНИ: <span id="lives">♥♥♥</span></span>
+  </div>
+
+  <canvas id="gameCanvas"></canvas>
+
+  <!-- ① Главное меню / Гейм-овер -->
+  <div id="screen-menu" class="screen visible">
+    <div id="menu-title">SPACE<br>BATTLE<br>RACE</div>
+    <div id="menu-best">РЕКОРД: <span id="best-score">—</span></div>
+    <div class="hint">A / D — движение &nbsp;|&nbsp; ПРОБЕЛ — огонь &nbsp;|&nbsp; ESC — меню</div>
+    <button id="btn-play">ИГРАТЬ</button>
+  </div>
+
+  <!-- ② Выбор сложности -->
+  <div id="screen-diff" class="screen">
+    <div class="screen-title">ВЫБЕРИ РЕЖИМ</div>
+    <button class="diff-btn" id="btn-newbie">🚀 Я в первый раз<br>играю в игры</button>
+    <button class="diff-btn" id="btn-veteran">⚡ Я опытный<br>игрок</button>
+  </div>
+
+  <!-- ③ Конец уровня -->
+  <div id="screen-level-end" class="screen">
+    <div class="screen-title" id="lvl-end-title">УРОВЕНЬ 1 ПРОЙДЕН!</div>
+    <div class="lvl-stat">Уничтожено блоков: <span id="lvl-blocks">0</span></div>
+    <div class="lvl-stat">Очков за уровень: <span id="lvl-score">0</span></div>
+    <button id="btn-next-level">СЛЕДУЮЩИЙ УРОВЕНЬ ›</button>
+    <button id="btn-exit-from-level" class="btn-secondary">ВЫЙТИ В МЕНЮ</button>
+  </div>
+
+  <!-- ④ Победа -->
+  <div id="screen-win" class="screen">
+    <div id="win-stars">★ ★ ★</div>
+    <div id="win-title">ВЫ ЛУЧШИЙ<br>ПИЛОТ!</div>
+    <div class="lvl-stat">Итоговый счёт: <span id="win-score">0</span></div>
+    <button id="btn-win-menu">В ГЛАВНОЕ МЕНЮ</button>
+  </div>
+
+  <!-- ⑤ Гейм-овер -->
+  <div id="screen-gameover" class="screen">
+    <div class="screen-title" style="color:var(--accent2)">ИГРА ОКОНЧЕНА</div>
+    <div class="lvl-stat">Счёт: <span id="go-score">0</span></div>
+    <div class="lvl-stat">Уровень: <span id="go-level">1</span></div>
+    <button id="btn-retry">ЕЩЁ РАЗ</button>
+    <button id="btn-go-menu" class="btn-secondary">ВЫЙТИ В МЕНЮ</button>
+  </div>
+
+</body>
+</html>
+
+
+<!-- ============================================================
+     CSS — стили
+     ============================================================ -->
+<style>
+  :root {
+    --bg:      #0a0a12;
+    --panel:   #12121e;
+    --accent:  #00ffe7;
+    --accent2: #ff4466;
+    --gold:    #ffd700;
+    --text:    #e0e0f0;
+  }
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-height: 100vh;
+    font-family: 'Courier New', monospace;
+    color: var(--text);
+    overflow: hidden;
+    user-select: none;
+  }
+
+  /* ── HUD ── */
+  #ui {
+    width: 400px;
+    display: flex;
+    justify-content: space-between;
+    padding: 5px 10px;
+    background: var(--panel);
+    border: 2px solid var(--accent);
+    border-bottom: none;
+    font-size: 11px;
+    letter-spacing: 1px;
+    color: var(--accent);
+    flex-wrap: wrap;
+    gap: 2px;
+  }
+
+  /* ── canvas ── */
+  #gameCanvas {
+    display: block;
+    border: 2px solid var(--accent);
+    image-rendering: pixelated;
+    image-rendering: crisp-edges;
+  }
+
+  /* ── общие стили экранов-оверлеев ── */
+  .screen {
+    position: fixed;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 22px;
+    background: rgba(10,10,18,0.93);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity .22s;
+    z-index: 30;
+  }
+  .screen.visible { opacity: 1; pointer-events: all; }
+
+  /* ── заголовки ── */
+  #menu-title {
+    font-size: 46px;
+    font-weight: 900;
+    letter-spacing: 7px;
+    color: var(--accent);
+    text-align: center;
+    text-shadow: 0 0 32px var(--accent);
+    line-height: 1.1;
+  }
+  .screen-title {
+    font-size: 26px;
+    font-weight: 900;
+    letter-spacing: 4px;
+    color: var(--accent);
+    text-align: center;
+    text-shadow: 0 0 20px var(--accent);
+  }
+
+  /* ── рекорд и подсказка ── */
+  #menu-best { font-size: 13px; letter-spacing: 3px; color: var(--gold); }
+  .hint { font-size: 11px; letter-spacing: 1px; color: var(--text); opacity: .55; text-align: center; }
+
+  /* ── кнопки ── */
+  button {
+    padding: 12px 36px;
+    background: transparent;
+    border: 2px solid var(--accent);
+    color: var(--accent);
+    font-family: 'Courier New', monospace;
+    font-size: 15px;
+    letter-spacing: 3px;
+    cursor: pointer;
+    transition: background .15s, color .15s;
+  }
+  button:hover { background: var(--accent); color: var(--bg); }
+
+  .btn-secondary {
+    border-color: rgba(224,224,240,0.35);
+    color: rgba(224,224,240,0.55);
+    font-size: 13px;
+    padding: 9px 28px;
+  }
+  .btn-secondary:hover { background: rgba(224,224,240,0.15); color: var(--text); }
+
+  /* ── выбор сложности ── */
+  .diff-btn {
+    width: 270px;
+    padding: 20px;
+    border-color: var(--accent);
+    color: var(--text);
+    font-size: 14px;
+    line-height: 1.6;
+    text-align: center;
+  }
+  #btn-veteran { border-color: var(--accent2); }
+  #btn-veteran:hover { background: var(--accent2); color: var(--bg); }
+
+  /* ── стата уровня ── */
+  .lvl-stat {
+    font-size: 14px;
+    letter-spacing: 2px;
+    color: var(--text);
+    opacity: .85;
+  }
+  .lvl-stat span { color: var(--accent); font-weight: bold; }
+
+  /* ── победный экран ── */
+  #win-stars {
+    font-size: 48px;
+    color: var(--gold);
+    text-shadow: 0 0 30px var(--gold);
+    letter-spacing: 12px;
+    animation: pulse 1.2s ease-in-out infinite alternate;
+  }
+  #win-title {
+    font-size: 36px;
+    font-weight: 900;
+    letter-spacing: 5px;
+    color: var(--gold);
+    text-align: center;
+    text-shadow: 0 0 40px var(--gold);
+    line-height: 1.2;
+  }
+  @keyframes pulse {
+    from { opacity: .7; transform: scale(1);    }
+    to   { opacity: 1;  transform: scale(1.06); }
+  }
+
+  /* ── прогресс-бар уровня (рисуется через canvas, но добавим CSS-полоску в HUD) ── */
+  #dist-bar-wrap {
+    width: 400px;
+    height: 4px;
+    background: var(--panel);
+    border-left: 2px solid var(--accent);
+    border-right: 2px solid var(--accent);
+  }
+  #dist-bar {
+    height: 100%;
+    background: var(--accent);
+    width: 0%;
+    transition: width .1s linear;
+    box-shadow: 0 0 8px var(--accent);
+  }
+</style>
+
+
+<!-- ============================================================
+     JS — логика игры
+     ============================================================ -->
+<script>
+(() => {
+  /* ══════════════════════════════════════════════════════════
+     КОНСТАНТЫ ИГРЫ
+  ══════════════════════════════════════════════════════════ */
+  const W = 400, H = 600;
+  const FPS            = 60;
+  const PLAYER_W       = 30,  PLAYER_H  = 20;
+  const BULLET_W       = 4,   BULLET_H  = 10;
+  const BULLET_SPEED   = 7;
+  const PLAYER_SPEED   = 4;
+  const BLOCK_MIN_W    = 28,  BLOCK_MAX_W = 80;
+  const BLOCK_MIN_H    = 16,  BLOCK_MAX_H = 36;
+  const SPAWN_INTERVAL = 90;           // тиков между блоками
+  const SCORE_PER_BLOCK = 10;
+  const MAX_LEVELS      = 10;
+  const LEVEL_DIST      = 1000;        // метров на уровень
+  const METERS_PER_SEC  = 20;           // м/с
+  const METERS_PER_TICK = METERS_PER_SEC / FPS;   // ≈ 0.0833 м/тик
+
+  // Скорость блоков (стартовая)
+  const SPEED_NEWBIE   = 0.8;
+  const SPEED_VETERAN  = 1.5 * 1.3;   // +30% для опытных
+
+  // Множитель ускорения от уровня к уровню
+  const LEVEL_SPEED_MUL = 1.10;       // +10% каждый уровень
+
+  // Цвета
+  const COLOR_BG     = '#0a0a12';
+  const COLOR_PLAYER = '#00ffe7';
+  const COLOR_BULLET = '#ffffff';
+  const COLOR_BLOCK  = ['#ff4466','#ff8844','#ffcc00','#44aaff','#cc44ff'];
+
+  // Звёзды (статичные + скроллящиеся для иллюзии движения)
+  const STAR_COUNT     = 80;
+  const NEBULA_COUNT   = 5;
+
+  /* ══════════════════════════════════════════════════════════
+     CANVAS
+  ══════════════════════════════════════════════════════════ */
+  const canvas = document.getElementById('gameCanvas');
+  const ctx    = canvas.getContext('2d');
+  canvas.width  = W;
+  canvas.height = H;
+
+  /* ══════════════════════════════════════════════════════════
+     DOM
+  ══════════════════════════════════════════════════════════ */
+  const scoreEl      = document.getElementById('score');
+  const levelHudEl   = document.getElementById('level-hud');
+  const distEl       = document.getElementById('dist');
+  const livesEl      = document.getElementById('lives');
+  const bestScoreEl  = document.getElementById('best-score');
+
+  const screenMenu      = document.getElementById('screen-menu');
+  const screenDiff      = document.getElementById('screen-diff');
+  const screenLevelEnd  = document.getElementById('screen-level-end');
+  const screenWin       = document.getElementById('screen-win');
+  const screenGameover  = document.getElementById('screen-gameover');
+
+  const btnPlay          = document.getElementById('btn-play');
+  const btnNewbie        = document.getElementById('btn-newbie');
+  const btnVeteran       = document.getElementById('btn-veteran');
+  const btnNextLevel     = document.getElementById('btn-next-level');
+  const btnExitFromLevel = document.getElementById('btn-exit-from-level');
+  const btnWinMenu       = document.getElementById('btn-win-menu');
+  const btnRetry         = document.getElementById('btn-retry');
+  const btnGoMenu        = document.getElementById('btn-go-menu');
+
+  /* ══════════════════════════════════════════════════════════
+     СОСТОЯНИЕ ИГРЫ
+  ══════════════════════════════════════════════════════════ */
+  let player, bullets, blocks, particles;
+  let score, lives, tick, spawnTimer;
+  let blockSpeedBase, blockSpeed;
+  let currentLevel;          // 1..10
+  let distanceTravelled;     // метров в текущем уровне
+  let totalScore;            // суммарный счёт за всю игру
+  let blocksDestroyedLevel;  // блоков уничтожено за уровень
+  let scoreAtLevelStart;     // очки в начале уровня
+  let running = false;
+  let difficulty = 'newbie'; // 'newbie' | 'veteran'
+  let keys = {};
+
+  /* ── скроллящийся фон ── */
+  const stars   = [];
+  const nebulas = [];
+  let bgScrollY = 0;
+
+  /* ══════════════════════════════════════════════════════════
+     LOCALSTORAGE
+  ══════════════════════════════════════════════════════════ */
+  const LS_KEY = 'sbr_best_score';
+
+  function getBest() {
+    return parseInt(localStorage.getItem(LS_KEY) || '0', 10);
+  }
+  function saveBest(s) {
+    if (s > getBest()) localStorage.setItem(LS_KEY, s);
+  }
+  function refreshBestDisplay() {
+    const b = getBest();
+    bestScoreEl.textContent = b > 0 ? b : '—';
+  }
+
+  /* ══════════════════════════════════════════════════════════
+     НАВИГАЦИЯ МЕЖДУ ЭКРАНАМИ
+  ══════════════════════════════════════════════════════════ */
+  const allScreens = [screenMenu, screenDiff, screenLevelEnd, screenWin, screenGameover];
+
+  function showScreen(el) {
+    allScreens.forEach(s => s.classList.remove('visible'));
+    if (el) el.classList.add('visible');
+  }
+
+  function goToMenu() {
+    running = false;
+    refreshBestDisplay();
+    showScreen(screenMenu);
+  }
+
+  /* ══════════════════════════════════════════════════════════
+     ГЕНЕРАЦИЯ ФОНА
+  ══════════════════════════════════════════════════════════ */
+  function buildBackground() {
+    stars.length = 0;
+    nebulas.length = 0;
+    for (let i = 0; i < STAR_COUNT; i++) {
+      stars.push({
+        x:    rand(0, W),
+        y:    rand(0, H * 2),     // двойная высота — скролл
+        size: Math.random() < 0.25 ? 2 : 1,
+        brightness: 0.3 + Math.random() * 0.7,
+        speed: 0.3 + Math.random() * 0.9,  // параллакс: разные скорости
+      });
+    }
+    for (let i = 0; i < NEBULA_COUNT; i++) {
+      nebulas.push({
+        x: rand(20, W - 60),
+        y: rand(0, H * 2),
+        r: rand(40, 90),
+        color: ['rgba(60,0,120,', 'rgba(0,60,100,', 'rgba(80,20,60,'][Math.floor(Math.random()*3)],
+        alpha: 0.04 + Math.random() * 0.06,
+      });
+    }
+  }
+
+  function drawBackground() {
+    ctx.fillStyle = COLOR_BG;
+    ctx.fillRect(0, 0, W, H);
+
+    // туманности
+    nebulas.forEach(n => {
+      const ny = ((n.y + bgScrollY * 0.3) % (H * 2) + H * 2) % (H * 2) - H;
+      const grad = ctx.createRadialGradient(n.x, ny, 0, n.x, ny, n.r);
+      grad.addColorStop(0, n.color + n.alpha + ')');
+      grad.addColorStop(1, n.color + '0)');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(n.x, ny, n.r, 0, Math.PI * 2);
+      ctx.fill();
+    });
+
+    // звёзды (скроллятся с разной скоростью — иллюзия глубины)
+    stars.forEach(s => {
+      const sy = ((s.y + bgScrollY * s.speed) % (H * 2) + H * 2) % (H * 2);
+      if (sy < 0 || sy > H) return;
+      ctx.fillStyle = `rgba(200,220,255,${s.brightness})`;
+      ctx.fillRect(s.x, sy, s.size, s.size);
+    });
+  }
+
+  /* ══════════════════════════════════════════════════════════
+     ИНИЦИАЛИЗАЦИЯ / УРОВЕНЬ
+  ══════════════════════════════════════════════════════════ */
+  function initSession(speedBase) {
+    blockSpeedBase       = speedBase;
+    score                = 0;
+    lives                = 3;
+    totalScore           = 0;
+    currentLevel         = 1;
+    distanceTravelled    = 0;
+    blocksDestroyedLevel = 0;
+    scoreAtLevelStart    = 0;
+    buildBackground();
+    initLevel();
+  }
+
+  function initLevel() {
+    // скорость блоков = база * (1.1 ^ (уровень-1))
+    blockSpeed = blockSpeedBase * Math.pow(LEVEL_SPEED_MUL, currentLevel - 1);
+    player = {
+      x: W / 2 - PLAYER_W / 2,
+      y: H - PLAYER_H - 16,
+      w: PLAYER_W,
+      h: PLAYER_H,
+      shootCooldown: 0,
+    };
+    bullets              = [];
+    blocks               = [];
+    particles            = [];
+    tick                 = 0;
+    spawnTimer           = 0;
+    distanceTravelled    = 0;
+    blocksDestroyedLevel = 0;
+    scoreAtLevelStart    = score;
+    updateHUD();
+  }
+
+  /* ══════════════════════════════════════════════════════════
+     ВВОД
+  ══════════════════════════════════════════════════════════ */
+  document.addEventListener('keydown', e => {
+    if (e.code === 'Space') e.preventDefault();
+    keys[e.code] = true;
+
+    // ESC — выход в меню в любой момент игры
+    if (e.code === 'Escape' && running) {
+      goToMenu();
+    }
+  });
+  document.addEventListener('keyup', e => { keys[e.code] = false; });
+
+  /* ══════════════════════════════════════════════════════════
+     ИГРОВЫЕ ОБЪЕКТЫ
+  ══════════════════════════════════════════════════════════ */
+  function spawnBullet() {
+    bullets.push({
+      x: player.x + player.w / 2 - BULLET_W / 2,
+      y: player.y,
+      w: BULLET_W, h: BULLET_H,
+    });
+  }
+
+  function spawnBlock() {
+    const bw = rand(BLOCK_MIN_W, BLOCK_MAX_W);
+    const bh = rand(BLOCK_MIN_H, BLOCK_MAX_H);
+    const shapes = ['rect', 'lshape', 'tshape'];
+    blocks.push({
+      x:     rand(4, W - bw - 4),
+      y:     -bh,
+      w: bw, h: bh,
+      color: COLOR_BLOCK[Math.floor(Math.random() * COLOR_BLOCK.length)],
+      shape: shapes[Math.floor(Math.random() * shapes.length)],
+      hp:    2,
+    });
+  }
+
+  function spawnParticles(x, y, color, count = 8) {
+    for (let i = 0; i < count; i++) {
+      const angle = (Math.PI * 2 / count) * i + Math.random() * 0.4;
+      particles.push({
+        x, y,
+        vx: Math.cos(angle) * (1 + Math.random() * 2.5),
+        vy: Math.sin(angle) * (1 + Math.random() * 2.5),
+        life: 20, maxLife: 20, color,
+      });
+    }
+  }
+
+  function overlaps(a, b) {
+    return a.x < b.x + b.w && a.x + a.w > b.x &&
+           a.y < b.y + b.h && a.y + a.h > b.y;
+  }
+
+  /* ══════════════════════════════════════════════════════════
+     UPDATE
+  ══════════════════════════════════════════════════════════ */
+  function update() {
+    tick++;
+    spawnTimer++;
+
+    // прокрутка фона
+    bgScrollY += blockSpeed * 0.8;
+
+    // дистанция
+    distanceTravelled += METERS_PER_TICK;
+    if (distanceTravelled >= LEVEL_DIST) {
+      endLevel();
+      return;
+    }
+
+    // движение игрока
+    if (keys['KeyA'] || keys['ArrowLeft'])  player.x -= PLAYER_SPEED;
+    if (keys['KeyD'] || keys['ArrowRight']) player.x += PLAYER_SPEED;
+    player.x = clamp(player.x, 0, W - player.w);
+
+    // стрельба
+    if (player.shootCooldown > 0) player.shootCooldown--;
+    if (keys['Space'] && player.shootCooldown === 0) {
+      spawnBullet();
+      player.shootCooldown = 16;
+    }
+
+    // пули
+    for (let i = bullets.length - 1; i >= 0; i--) {
+      bullets[i].y -= BULLET_SPEED;
+      if (bullets[i].y + bullets[i].h < 0) bullets.splice(i, 1);
+    }
+
+    // спаун блоков
+    if (spawnTimer >= SPAWN_INTERVAL) {
+      spawnBlock();
+      spawnTimer = 0;
+    }
+
+    // блоки
+    for (let i = blocks.length - 1; i >= 0; i--) {
+      const bl = blocks[i];
+      bl.y += blockSpeed;
+
+      if (bl.y > H) { blocks.splice(i, 1); continue; }
+
+      // столкновение с игроком
+      if (overlaps(bl, player)) {
+        spawnParticles(player.x + player.w/2, player.y + player.h/2, COLOR_PLAYER, 12);
+        blocks.splice(i, 1);
+        lives--;
+        updateHUD();
+        if (lives <= 0) { gameOver(); return; }
+        continue;
+      }
+
+      // столкновение с пулями
+      for (let j = bullets.length - 1; j >= 0; j--) {
+        if (overlaps(bullets[j], bl)) {
+          spawnParticles(bullets[j].x, bullets[j].y, bl.color);
+          bullets.splice(j, 1);
+          bl.hp--;
+          if (bl.hp <= 0) {
+            spawnParticles(bl.x + bl.w/2, bl.y + bl.h/2, bl.color, 10);
+            blocks.splice(i, 1);
+            score += SCORE_PER_BLOCK;
+            blocksDestroyedLevel++;
+            updateHUD();
+          }
+          break;
+        }
+      }
+    }
+
+    // частицы
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const p = particles[i];
+      p.x += p.vx; p.y += p.vy;
+      p.vy += 0.08; // лёгкая гравитация
+      p.life--;
+      if (p.life <= 0) particles.splice(i, 1);
+    }
+
+    updateHUD();
+  }
+
+  /* ══════════════════════════════════════════════════════════
+     RENDER
+  ══════════════════════════════════════════════════════════ */
+  function render() {
+    drawBackground();
+    blocks.forEach(bl  => drawBlock(bl));
+
+    // прогресс-бар дистанции на канвасе
+    const pct = Math.min(distanceTravelled / LEVEL_DIST, 1);
+    ctx.fillStyle = 'rgba(0,255,231,0.15)';
+    ctx.fillRect(0, H - 4, W, 4);
+    ctx.fillStyle = 'rgba(0,255,231,0.8)';
+    ctx.fillRect(0, H - 4, W * pct, 4);
+    ctx.fillStyle = 'rgba(0,255,231,0.6)';
+    ctx.fillRect(W * pct - 2, H - 8, 3, 8);
+
+    // пули
+    bullets.forEach(b => {
+      ctx.fillStyle = COLOR_BULLET;
+      ctx.fillRect(b.x, b.y, b.w, b.h);
+      ctx.fillStyle = 'rgba(255,255,255,0.25)';
+      ctx.fillRect(b.x - 2, b.y, b.w + 4, b.h);
+    });
+
+    drawPlayer();
+
+    // частицы
+    particles.forEach(p => {
+      ctx.globalAlpha = p.life / p.maxLife;
+      ctx.fillStyle = p.color;
+      ctx.fillRect(p.x - 2, p.y - 2, 4, 4);
+    });
+    ctx.globalAlpha = 1;
+  }
+
+  /* ── самолётик (форма Λ) ── */
+  function drawPlayer() {
+    const px = Math.round(player.x);
+    const py = Math.round(player.y);
+    const pw = player.w, ph = player.h;
+    const cx = px + pw / 2;
+
+    // пламя двигателя
+    const flame = Math.sin(tick * 0.4) * 3 + 5;
+    ctx.fillStyle = 'rgba(255,160,0,0.8)';
+    ctx.fillRect(cx - 2, py + ph, 4, flame);
+    ctx.fillStyle = 'rgba(255,80,0,0.5)';
+    ctx.fillRect(cx - 1, py + ph, 2, flame * 1.4);
+
+    ctx.fillStyle = COLOR_PLAYER;
+    ctx.fillRect(cx - 2, py, 4, ph);                     // корпус
+    ctx.fillRect(px, py + ph - 6, pw/2 - 2, 4);          // левое крыло
+    ctx.fillRect(cx + 2, py + ph - 6, pw/2 - 2, 4);      // правое крыло
+    ctx.fillRect(cx - 1, py - 4, 2, 4);                  // нос
+
+    // свечение
+    ctx.fillStyle = 'rgba(0,255,231,0.12)';
+    ctx.fillRect(px - 4, py - 4, pw + 8, ph + 8);
+  }
+
+  /* ── блоки ── */
+  function drawBlock(bl) {
+    ctx.fillStyle = bl.color;
+    const x = Math.round(bl.x), y = Math.round(bl.y);
+    const w = bl.w, h = bl.h;
+
+    if (bl.shape === 'rect') {
+      ctx.fillRect(x, y, w, h);
+    } else if (bl.shape === 'lshape') {
+      ctx.fillRect(x, y, w, h / 2);
+      ctx.fillRect(x, y, w / 2, h);
+    } else if (bl.shape === 'tshape') {
+      ctx.fillRect(x, y, w, h / 2);
+      ctx.fillRect(x + w/4, y, w/2, h);
+    }
+
+    ctx.fillStyle = 'rgba(255,255,255,0.2)';
+    ctx.fillRect(x, y, w, 2);
+    ctx.fillRect(x, y, 2, h);
+
+    if (bl.hp === 1) {
+      ctx.fillStyle = `rgba(255,255,255,${0.15 + 0.15 * Math.sin(tick * 0.25)})`;
+      ctx.fillRect(x, y, w, h);
+    }
+  }
+
+  /* ══════════════════════════════════════════════════════════
+     HUD
+  ══════════════════════════════════════════════════════════ */
+  function updateHUD() {
+    scoreEl.textContent    = score;
+    levelHudEl.textContent = currentLevel;
+    distEl.textContent     = Math.floor(distanceTravelled);
+    livesEl.textContent    = '♥'.repeat(Math.max(0, lives));
+  }
+
+  /* ══════════════════════════════════════════════════════════
+     ПЕРЕХОДЫ
+  ══════════════════════════════════════════════════════════ */
+  function endLevel() {
+    running = false;
+    const levelScore = score - scoreAtLevelStart;
+
+    if (currentLevel >= MAX_LEVELS) {
+      // Победа!
+      saveBest(score);
+      document.getElementById('win-score').textContent = score;
+      showScreen(screenWin);
+      return;
+    }
+
+    // Экран конца уровня
+    document.getElementById('lvl-end-title').textContent = `УРОВЕНЬ ${currentLevel} ПРОЙДЕН!`;
+    document.getElementById('lvl-blocks').textContent    = blocksDestroyedLevel;
+    document.getElementById('lvl-score').textContent     = levelScore;
+    showScreen(screenLevelEnd);
+  }
+
+  function gameOver() {
+    running = false;
+    saveBest(score);
+    document.getElementById('go-score').textContent = score;
+    document.getElementById('go-level').textContent = currentLevel;
+    showScreen(screenGameover);
+  }
+
+  function nextLevel() {
+    currentLevel++;
+    showScreen(null);
+    initLevel();
+    running = true;
+    requestAnimationFrame(loop);
+  }
+
+  function startWithDifficulty(speedBase) {
+    difficulty = speedBase === SPEED_NEWBIE ? 'newbie' : 'veteran';
+    showScreen(null);
+    initSession(speedBase);
+    running = true;
+    requestAnimationFrame(loop);
+  }
+
+  /* ══════════════════════════════════════════════════════════
+     RAF-ЦИКЛ
+  ══════════════════════════════════════════════════════════ */
+  function loop() {
+    if (!running) return;
+    update();
+    render();
+    requestAnimationFrame(loop);
+  }
+
+  /* ══════════════════════════════════════════════════════════
+     КНОПКИ
+  ══════════════════════════════════════════════════════════ */
+  btnPlay.addEventListener('click', () => {
+    running = false;
+    showScreen(screenDiff);
+  });
+
+  btnNewbie.addEventListener('click',  () => startWithDifficulty(SPEED_NEWBIE));
+  btnVeteran.addEventListener('click', () => startWithDifficulty(SPEED_VETERAN));
+
+  btnNextLevel.addEventListener('click',     () => nextLevel());
+  btnExitFromLevel.addEventListener('click', () => goToMenu());
+
+  btnWinMenu.addEventListener('click', () => goToMenu());
+
+  btnRetry.addEventListener('click', () => {
+    showScreen(null);
+    initSession(difficulty === 'newbie' ? SPEED_NEWBIE : SPEED_VETERAN);
+    running = true;
+    requestAnimationFrame(loop);
+  });
+  btnGoMenu.addEventListener('click', () => goToMenu());
+
+  /* ══════════════════════════════════════════════════════════
+     УТИЛИТЫ
+  ══════════════════════════════════════════════════════════ */
+  function rand(min, max) { return Math.floor(Math.random() * (max - min + 1)) + min; }
+  function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
+
+  /* ── старт приложения ── */
+  refreshBestDisplay();
+  showScreen(screenMenu);
+
+})();
+</script>
